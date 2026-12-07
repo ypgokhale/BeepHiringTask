@@ -36,3 +36,16 @@ def dedupe(jobs):
 
 def fresher_feed(jobs):
     return [dict(j, city=normalize_city(j["city"])) for j in dedupe(jobs) if is_fresher(j)]
+
+def search(jobs, city=None, role_contains=None, fresher_only=True):
+    """Filter jobs by city (exact, case-insensitive), role substring, and fresher-eligibility."""
+    results = []
+    for job in jobs:
+        if city and job.get("city", "").strip().lower() != city.strip().lower():
+            continue
+        if role_contains and role_contains.lower() not in job.get("title", "").lower():
+            continue
+        if fresher_only and min_years(job.get("experience", "")) != 0:
+            continue
+        results.append(job)
+    return results
