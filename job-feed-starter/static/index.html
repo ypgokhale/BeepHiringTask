@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fresher Feed</title>
+<meta name="claude:search" content="A mobile-first job board for freshers in India. Search by job title and filter by city, with a toggle to show only roles open to 0 years of experience. Sample listings are built in. Similar to a Naukri or Internshala fresher feed.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#EDF1F6; --surface:#FFFFFF; --ink:#18202B; --muted:#5B6776; --line:#D8DFE8;
+  --accent:#2F4BD8; --accent-ink:#FFFFFF; --ok:#13795B; --ok-bg:#DDF3EA;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#10151C; --surface:#18202B; --ink:#EAF0F7; --muted:#9AA7B8; --line:#2A3544;
+    --accent:#7F93FF; --accent-ink:#10151C; --ok:#5FD3A8; --ok-bg:#16382D;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10151C; --surface:#18202B; --ink:#EAF0F7; --muted:#9AA7B8; --line:#2A3544;
+  --accent:#7F93FF; --accent-ink:#10151C; --ok:#5FD3A8; --ok-bg:#16382D;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--surface);z-index:10}
+.wrap{max-width:640px;margin:0 auto}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line);padding:14px 16px 10px}
+h1{margin:0 0 10px;font-size:22px;font-weight:700;letter-spacing:-.01em}
+.search{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:0 14px;font:inherit}
+.search:focus-visible,.chip:focus-visible,.toggle:focus-visible,.job:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:36px;padding:0 14px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);font:500 14px Figtree,system-ui,sans-serif;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;color:var(--muted);font-size:14px}
+.toggle{display:flex;align-items:center;gap:8px;min-height:36px;background:none;border:0;color:var(--ink);font:500 14px Figtree,system-ui,sans-serif;cursor:pointer;padding:0}
+.track{width:38px;height:22px;border-radius:11px;background:var(--line);position:relative;transition:background .15s}
+.track::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--surface);transition:transform .15s}
+.toggle[aria-checked="true"] .track{background:var(--ok)}
+.toggle[aria-checked="true"] .track::after{transform:translateX(16px)}
+ul{list-style:none;margin:0;padding:0 0 32px}
+.job{display:block;padding:16px;background:var(--surface);border-top:1px solid var(--line)}
+ul li:last-child .job{border-bottom:1px solid var(--line)}
+.job h2{margin:0;font-size:17px;font-weight:700}
+.co{margin:2px 0 8px;color:var(--muted);font-size:14px}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:13px;padding:3px 9px;border-radius:6px;background:var(--bg);color:var(--ink)}
+.tag.fresh{background:var(--ok-bg);color:var(--ok);font-weight:500}
+.empty{padding:40px 24px;text-align:center;color:var(--muted)}
+.empty button{margin-top:12px;height:40px;padding:0 18px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:500 15px Figtree,system-ui,sans-serif;cursor:pointer}
+@media (min-width:700px){.job{border-left:1px solid var(--line);border-right:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Fresher Feed</h1>
+    <input id="q" class="search" type="search" placeholder="Search job titles" aria-label="Search job titles" autocomplete="off">
+    <div id="chips" class="chips" role="group" aria-label="Filter by city"></div>
+  </header>
+  <div class="bar">
+    <span id="count" aria-live="polite"></span>
+    <button id="fresher" class="toggle" role="switch" aria-checked="true"><span class="track"></span>Freshers only</button>
+  </div>
+  <ul id="list"></ul>
+</div>
+
+<script>
+const API = "/jobs";            // same origin as the page, served by app.py
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+let city = "", fresherOnly = true, timer = null, reqId = 0;
+
+async function fetchJobs(params){
+  const qs = new URLSearchParams(params);
+  const r = await fetch(API + "?" + qs);
+  if (!r.ok) throw new Error("Server returned " + r.status);
+  return r.json();
+}
+
+// Only used to label the freshness tag; the server decides what is returned.
+function isFresher(exp){
+  const e = (exp || "").toLowerCase();
+  if (e.includes("fresher") || e.includes("intern")) return true;
+  const n = e.match(/\d+/);
+  return n ? parseInt(n[0], 10) === 0 : false;
+}
+
+async function loadCities(){
+  try {
+    const all = await fetchJobs({fresher_only: "false"});
+    const cities = [...new Set(all.map(j => j.city).filter(Boolean))].sort();
+    $("chips").innerHTML = ["All cities", ...cities].map(c => {
+      const val = c === "All cities" ? "" : c;
+      return `<button class="chip" data-city="${esc(val)}" aria-pressed="${val === city}">${esc(c)}</button>`;
+    }).join("");
+  } catch (err) { /* chips stay empty; search still works */ }
+}
+
+async function load(){
+  const id = ++reqId;
+  const params = {fresher_only: String(fresherOnly)};
+  if (city) params.city = city;
+  const q = $("q").value.trim();
+  if (q) params.q = q;
+  $("count").textContent = "Loading…";
+  try {
+    const res = await fetchJobs(params);
+    if (id !== reqId) return;               // a newer request superseded this one
+    render(res);
+  } catch (err) {
+    if (id !== reqId) return;
+    $("count").textContent = "";
+    $("list").innerHTML = `<li class="empty">Couldn’t load jobs. ${esc(err.message)}<br><button id="retry">Try again</button></li>`;
+  }
+}
+
+function render(res){
+  $("count").textContent = res.length + (res.length === 1 ? " job" : " jobs") + (city ? " in " + city : "");
+  $("list").innerHTML = res.length ? res.map(j => `
+    <li><div class="job" tabindex="0">
+      <h2>${esc(j.title)}</h2>
+      <p class="co">${esc(j.company || "")}</p>
+      <div class="tags">
+        <span class="tag">${esc(j.city)}</span>
+        <span class="tag ${isFresher(j.experience) ? "fresh" : ""}">${esc(j.experience || "Experience not listed")}</span>
+      </div>
+    </div></li>`).join("")
+    : `<li class="empty">No jobs match these filters.<br><button id="reset">Clear filters</button></li>`;
+  document.querySelectorAll(".chip").forEach(b => b.setAttribute("aria-pressed", b.dataset.city === city));
+}
+
+$("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 250); });
+$("chips").addEventListener("click", e => {
+  const b = e.target.closest(".chip");
+  if (!b) return;
+  city = b.dataset.city;
+  load();
+});
+$("fresher").addEventListener("click", e => {
+  fresherOnly = !fresherOnly;
+  e.currentTarget.setAttribute("aria-checked", fresherOnly);
+  load();
+});
+$("list").addEventListener("click", e => {
+  if (e.target.id === "retry") load();
+  if (e.target.id === "reset"){
+    city = ""; $("q").value = ""; fresherOnly = false;
+    $("fresher").setAttribute("aria-checked", "false");
+    load();
+  }
+});
+
+loadCities();
+load();
+</script>
+</body>
+</html>
